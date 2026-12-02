@@ -91,7 +91,7 @@ abstract class AbstractSkillSyncMojo extends AbstractSkillPullMojo {
         List<SkillRequest> requests = requests();
         SkillSynchronizer synchronizer = new SkillSynchronizer(new SkillResolver(sources()),
                 new SkillInstaller(installDirectory()), new SkillLockFile(lockFile.toPath()), workDirectory.toPath(),
-                getLog()::info);
+                getLog()::info, getLog()::warn);
         try {
             synchronizer.sync(requests, update(requests));
         } catch (SkillPullException e) {

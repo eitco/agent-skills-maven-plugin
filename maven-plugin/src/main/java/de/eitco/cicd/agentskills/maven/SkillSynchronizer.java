@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,7 +33,8 @@ import java.util.function.Predicate;
  *     without lock file, e.g. by {@code agent-skills:pull}, are kept</li>
  *     <li>the lock file is written</li>
  * </ol>
- * The work directory is deleted afterwards.
+ * A requested SNAPSHOT version that cannot be resolved or fetched only causes a warning - it is not installed and
+ * keeps its lock entry, if it has one. The work directory is deleted afterwards.
  */
 final class SkillSynchronizer {
 
@@ -41,14 +43,16 @@ final class SkillSynchronizer {
     private final SkillLockFile lockFile;
     private final Path workDirectory;
     private final Consumer<String> log;
+    private final Consumer<String> warn;
 
     SkillSynchronizer(SkillResolver resolver, SkillInstaller installer, SkillLockFile lockFile, Path workDirectory,
-                      Consumer<String> log) {
+                      Consumer<String> log, Consumer<String> warn) {
         this.resolver = resolver;
         this.installer = installer;
         this.lockFile = lockFile;
         this.workDirectory = workDirectory;
         this.log = log;
+        this.warn = warn;
     }
 
     /**
@@ -64,7 +68,8 @@ final class SkillSynchronizer {
         try {
             List<LockedSkill> lock = new ArrayList<>();
             for (SkillRequest request : requests) {
-                lock.add(sync(request, locked.get(request.id()), installed.get(request.id().name()), update));
+                sync(request, locked.get(request.id()), installed.get(request.id().name()), update)
+                        .ifPresent(lock::add);
             }
             Set<SkillId> requested = requests.stream().map(SkillRequest::id).collect(Collectors.toSet());
             for (SkillId id : locked.keySet()) {
@@ -80,29 +85,59 @@ final class SkillSynchronizer {
         }
     }
 
-    private LockedSkill sync(SkillRequest request, LockedSkill locked, SkillOrigin installed,
-                             Predicate<SkillId> update) throws SkillPullException {
+    /**
+     * @return the lock entry of the request - empty if a SNAPSHOT without lock entry could not be pulled
+     */
+    private Optional<LockedSkill> sync(SkillRequest request, LockedSkill locked, SkillOrigin installed,
+                                       Predicate<SkillId> update) throws SkillPullException {
         if (locked == null || update.test(request.id()) || !matches(request, locked)) {
-            SkillResolver.Resolved resolved = resolver.resolve(request, workDirectory);
+            SkillResolver.Resolved resolved;
+            try {
+                resolved = resolver.resolve(request, workDirectory);
+            } catch (SkillPullException e) {
+                skipSnapshot(request, e);
+                // keep the previous lock entry - it still describes the installed skill, if any
+                return Optional.ofNullable(locked);
+            }
             if (isInstalled(installed, resolved.origin())) {
                 log.accept(describe(resolved.origin()) + " is up to date");
             } else {
                 installer.install(resolved.image(), resolved.origin());
                 log.accept("Installed " + describe(resolved.origin()));
             }
-            return new LockedSkill(request.versionSpec(), request.minimumStatus(), request.repository(),
-                    location(request), resolved.origin());
+            return Optional.of(new LockedSkill(request.versionSpec(), request.minimumStatus(), request.repository(),
+                    location(request), resolved.origin()));
         }
         if (isInstalled(installed, locked.resolved())) {
             log.accept(describe(locked.resolved()) + " is up to date");
         } else {
-            SkillResolver.Fetched fetched = resolver.fetch(locked.resolved(), request, workDirectory);
+            SkillResolver.Fetched fetched;
+            try {
+                fetched = resolver.fetch(locked.resolved(), request, workDirectory);
+            } catch (SkillPullException e) {
+                skipSnapshot(request, e);
+                return Optional.of(locked);
+            }
             SkillOrigin origin = locked.resolved();
             installer.install(fetched.image(), new SkillOrigin(origin.id(), origin.version(), origin.status(),
                     origin.digest(), fetched.source()));
             log.accept("Installed " + describe(origin) + " (locked) from " + fetched.source());
         }
-        return locked;
+        return Optional.of(locked);
+    }
+
+    /**
+     * A SNAPSHOT may exist only locally, e.g. built from a branch that was never pushed - so failing to pull it
+     * is only a warning.
+     *
+     * @throws SkillPullException the given exception, if the request is no SNAPSHOT
+     */
+    private void skipSnapshot(SkillRequest request, SkillPullException e) throws SkillPullException {
+        if (!SkillVersions.isSnapshot(request.versionSpec())) {
+            throw e;
+        }
+        warn.accept("Skipped " + request.id() + " " + request.versionSpec().trim()
+                + " - the SNAPSHOT could not be pulled: " + e.getMessage());
     }
 
     private static boolean matches(SkillRequest request, LockedSkill locked) {

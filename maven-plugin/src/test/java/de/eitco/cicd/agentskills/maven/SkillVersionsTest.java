@@ -31,6 +31,17 @@ class SkillVersionsTest {
         assertThat(SkillVersions.toRange(spec)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "1.0.0-SNAPSHOT; true",
+            "' feature-x-SNAPSHOT '; true",
+            "1.0.0; false",
+            "[1.0-SNAPSHOT,2.0); false",
+            "[1.0.0-SNAPSHOT]; false"})
+    void recognizesExactSnapshotVersions(String spec, boolean expected) {
+        assertThat(SkillVersions.isSnapshot(spec)).isEqualTo(expected);
+    }
+
     @Test
     void rejectsInvalidSpecs() {
         assertThatThrownBy(() -> SkillVersions.matches("[1.0", "1.0"))
