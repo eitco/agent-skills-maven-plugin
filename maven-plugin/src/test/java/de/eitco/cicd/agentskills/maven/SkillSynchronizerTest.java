@@ -32,6 +32,7 @@ class SkillSynchronizerTest {
 
     private FakeSkillSource source;
     private final List<String> log = new ArrayList<>();
+    private final List<String> warnings = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -52,7 +53,7 @@ class SkillSynchronizerTest {
 
     private void sync(Predicate<SkillId> update, SkillRequest... requests) throws SkillPullException {
         new SkillSynchronizer(new SkillResolver(List.of(source)), installer(), lockFile(),
-                tempDirectory.resolve("work"), log::add).sync(List.of(requests), update);
+                tempDirectory.resolve("work"), log::add, warnings::add).sync(List.of(requests), update);
     }
 
     private String installedVersion() throws SkillPullException {
@@ -246,6 +247,73 @@ class SkillSynchronizerTest {
         assertThat(installer().installed()).containsOnlyKeys("nexus-test", "pulled");
         assertThat(skills().resolve("pulled/.gitignore")).exists();
         assertThat(skills().resolve("nexus-test/.gitignore")).exists();
+    }
+
+    @Test
+    void warnsAboutSnapshotsThatCannotBeResolved() throws Exception {
+        source.add("cicd", "nexus-test", "1.1.0", PUBLISHED);
+        SkillId ghost = new SkillId("cicd", "ghost");
+
+        sync(NONE, NEXUS_TEST_1, new SkillRequest(ghost, "1.0.0-feature-SNAPSHOT", PUBLISHED, null));
+
+        assertThat(warnings).singleElement().asString()
+                .contains("Skipped cicd/ghost 1.0.0-feature-SNAPSHOT", "no version 1.0.0-feature-SNAPSHOT");
+        assertThat(installer().installed()).containsOnlyKeys("nexus-test");
+        assertThat(lockFile().read()).extracting(LockedSkill::id).containsExactly(NEXUS_TEST);
+    }
+
+    @Test
+    void keepsTheLockEntryOfASnapshotThatCannotBeFetched() throws Exception {
+        SkillRequest snapshot = new SkillRequest(NEXUS_TEST, "1.1.0-SNAPSHOT", PUBLISHED, null);
+        source.add("cicd", "nexus-test", "1.1.0-SNAPSHOT", PUBLISHED);
+        sync(NONE, snapshot);
+        List<LockedSkill> locked = lockFile().read();
+        installer().remove("nexus-test");
+        source = new FakeSkillSource("maven", tempDirectory.resolve("empty"));
+
+        sync(NONE, snapshot);
+
+        assertThat(warnings).singleElement().asString().contains("Skipped cicd/nexus-test 1.1.0-SNAPSHOT");
+        assertThat(installer().installed()).isEmpty();
+        assertThat(lockFile().read()).isEqualTo(locked);
+    }
+
+    @Test
+    void keepsTheLockEntryOfASnapshotThatCannotBeResolvedAgain() throws Exception {
+        SkillRequest snapshot = new SkillRequest(NEXUS_TEST, "1.1.0-SNAPSHOT", PUBLISHED, null);
+        source.add("cicd", "nexus-test", "1.1.0-SNAPSHOT", PUBLISHED);
+        sync(NONE, snapshot);
+        List<LockedSkill> locked = lockFile().read();
+        source = new FakeSkillSource("maven", tempDirectory.resolve("empty"));
+
+        sync(NEXUS_TEST::equals, snapshot);
+
+        assertThat(warnings).singleElement().asString().contains("Skipped cicd/nexus-test 1.1.0-SNAPSHOT");
+        assertThat(installedVersion()).isEqualTo("1.1.0-SNAPSHOT");
+        assertThat(lockFile().read()).isEqualTo(locked);
+    }
+
+    @Test
+    void failsOnReleasesAndRangesThatCannotBeResolved() {
+        assertThatThrownBy(() -> sync(NONE, new SkillRequest(NEXUS_TEST, "1.0.0", PUBLISHED, null)))
+                .isInstanceOf(SkillPullException.class)
+                .hasMessageContaining("no version 1.0.0");
+        assertThatThrownBy(() -> sync(NONE, new SkillRequest(NEXUS_TEST, "[1.0-SNAPSHOT,2.0)", PUBLISHED, null)))
+                .isInstanceOf(SkillPullException.class);
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
+    void failsOnLockedReleasesThatCannotBeFetched() throws Exception {
+        source.add("cicd", "nexus-test", "1.1.0", PUBLISHED);
+        sync(NONE, NEXUS_TEST_1);
+        installer().remove("nexus-test");
+        source = new FakeSkillSource("maven", tempDirectory.resolve("empty"));
+
+        assertThatThrownBy(() -> sync(NONE, NEXUS_TEST_1))
+                .isInstanceOf(SkillPullException.class)
+                .hasMessageContaining("was not found");
+        assertThat(warnings).isEmpty();
     }
 
     @Test

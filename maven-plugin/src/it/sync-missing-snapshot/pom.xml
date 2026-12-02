@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>de.eitco.cicd.it</groupId>
+    <artifactId>sync-missing-snapshot</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+
+    <repositories>
+        <repository>
+            <id>it-empty</id>
+            <!-- never deployed to - like a library branch that was only built locally -->
+            <url>file://${project.basedir}/target/empty-repository</url>
+            <snapshots>
+                <enabled>true</enabled>
+                <updatePolicy>always</updatePolicy>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>@project.groupId@</groupId>
+                <artifactId>@project.artifactId@</artifactId>
+                <version>@project.version@</version>
+                <configuration>
+                    <sources>
+                        <source>
+                            <id>it-maven</id>
+                            <type>maven</type>
+                            <groupId>de.eitco.cicd.it</groupId>
+                            <artifactId>ghost-skills</artifactId>
+                        </source>
+                    </sources>
+                    <skills>
+                        <skill>
+                            <!-- a SNAPSHOT that cannot be pulled only causes a warning -->
+                            <id>cicd/ghost</id>
+                            <version>1.0.0-feature-SNAPSHOT</version>
+                        </skill>
+                    </skills>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>sync</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

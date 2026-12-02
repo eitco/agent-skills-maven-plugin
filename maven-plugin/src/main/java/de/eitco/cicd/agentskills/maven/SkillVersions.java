@@ -36,6 +36,14 @@ final class SkillVersions {
     }
 
     /**
+     * @return whether the spec is an exact SNAPSHOT version - ranges are no snapshots, even if a bound is one
+     */
+    static boolean isSnapshot(String versionSpec) {
+        String spec = versionSpec == null ? "" : versionSpec.trim();
+        return !spec.startsWith("[") && !spec.startsWith("(") && spec.endsWith("-SNAPSHOT");
+    }
+
+    /**
      * @throws IllegalArgumentException if the spec is no valid version range
      */
     static boolean matches(String versionSpec, String version) {
