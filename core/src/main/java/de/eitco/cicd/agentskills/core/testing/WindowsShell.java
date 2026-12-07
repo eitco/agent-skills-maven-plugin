@@ -166,10 +166,9 @@ final class WindowsShell {
                 .map(WindowsShell::installation)
                 .flatMap(Optional::stream);
         Stream<Path> defaults = Stream.of(
-                        variable("ProgramFiles") + "\\Git",
-                        variable("ProgramW6432") + "\\Git",
-                        variable("LOCALAPPDATA") + "\\Programs\\Git")
-                .map(WindowsShell::path)
+                        path(variable("ProgramFiles")).map(directory -> directory.resolve("Git")),
+                        path(variable("ProgramW6432")).map(directory -> directory.resolve("Git")),
+                        path(variable("LOCALAPPDATA")).map(directory -> directory.resolve("Programs").resolve("Git")))
                 .flatMap(Optional::stream);
         return Stream.concat(fromPath, defaults)
                 .filter(home -> Files.isRegularFile(home.resolve("bin").resolve("bash.exe")))
