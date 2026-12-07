@@ -41,7 +41,9 @@ final class FakeSkillSource implements SkillSource {
 
     OciImageLayout add(String namespace, String name, String version, SkillStatus status, String content)
             throws Exception {
-        OciImageLayout image = TestImages.build(directory.resolve(id), namespace, name, version, status, content);
+        // ids like group:artifact:name are no valid directory names on windows
+        OciImageLayout image = TestImages.build(directory.resolve(id.replace(':', '_')), namespace, name, version,
+                status, content);
         images.put(new Key(new SkillId(namespace, name), version, status), image);
         return image;
     }

@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -39,7 +40,7 @@ public record OciImageLayout(Path directory, OciDescriptor manifestDescriptor, O
      * Extracts the gzip compressed tar layer.
      */
     @Override
-    public void extract(Path target) throws SkillBuildException {
+    public Set<String> extract(Path target) throws SkillBuildException {
         List<OciDescriptor> layers = manifest.layers();
         if (layers == null || layers.size() != 1 || !MediaTypes.IMAGE_LAYER_TAR_GZIP.equals(layers.get(0).mediaType())) {
             throw new SkillBuildException("the image " + manifestDescriptor.digest() + " must have exactly one layer "
@@ -47,7 +48,7 @@ public record OciImageLayout(Path directory, OciDescriptor manifestDescriptor, O
         }
         try (InputStream layer = new GZIPInputStream(new BufferedInputStream(
                 Files.newInputStream(blob(layers.get(0)))))) {
-            new TarExtractor().extract(layer, target);
+            return new TarExtractor().extract(layer, target);
         } catch (IOException e) {
             throw new SkillBuildException("extracting the layer of " + manifestDescriptor.digest() + " into " + target
                     + " failed: " + e, e);

@@ -1,4 +1,11 @@
 File repository = new File(basedir, "skills.git")
+
+// git writes its objects read only - windows refuses to delete them, so the next build could not clean up
+[repository, new File(basedir, "target")].each { root ->
+    if (root.exists()) {
+        root.eachFileRecurse(groovy.io.FileType.FILES) { it.writable = true }
+    }
+}
 def git = { String... args ->
     def process = (["git", "--git-dir=" + repository.absolutePath] + args.toList()).execute()
     def out = new StringBuilder()

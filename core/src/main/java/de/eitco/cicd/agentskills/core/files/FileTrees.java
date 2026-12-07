@@ -3,6 +3,7 @@ package de.eitco.cicd.agentskills.core.files;
 import de.eitco.cicd.agentskills.core.SkillBuildException;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
@@ -35,7 +37,18 @@ public final class FileTrees {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                Files.delete(file);
+                try {
+                    Files.delete(file);
+                } catch (AccessDeniedException e) {
+                    // windows does not delete read only files, e.g. the objects of a git repository
+                    DosFileAttributeView dos = Files.getFileAttributeView(file, DosFileAttributeView.class,
+                            LinkOption.NOFOLLOW_LINKS);
+                    if (dos == null || !dos.readAttributes().isReadOnly()) {
+                        throw e;
+                    }
+                    dos.setReadOnly(false);
+                    Files.delete(file);
+                }
                 return FileVisitResult.CONTINUE;
             }
 
