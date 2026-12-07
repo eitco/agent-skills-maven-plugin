@@ -11,11 +11,15 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 
 /**
  * Helpers for whole directory trees. Symbolic links are never followed.
  */
 public final class FileTrees {
+
+    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
+            .startsWith("windows");
 
     private FileTrees() {
     }
@@ -87,13 +91,17 @@ public final class FileTrees {
     }
 
     /**
-     * Sets the permissions to {@code rwxr-xr-x} or {@code rw-r--r--}. Does nothing on file systems without posix
-     * permissions.
+     * Sets the permissions to {@code rwxr-xr-x} or {@code rw-r--r--}. On file systems without posix permissions only
+     * the executable bit is changed. Does nothing on windows.
      */
     public static void setExecutable(Path file, boolean executable) throws IOException {
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(executable ? "rwxr-xr-x" : "rw-r--r--"));
         } catch (UnsupportedOperationException e) {
+            if (WINDOWS) {
+                // windows has no executable bit: File.setExecutable(false) always fails there
+                return;
+            }
             if (!file.toFile().setExecutable(executable)) {
                 throw new IOException("cannot change the permissions of " + file);
             }
