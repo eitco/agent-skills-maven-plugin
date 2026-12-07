@@ -11,19 +11,23 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Runs the {@link ScriptTests} of a skill against its staged files. The working directory of every command is the
- * staged skill directory, which is also available as environment variable {@value #SKILL_DIR}.
+ * staged skill directory, which is also available as environment variable {@value #SKILL_DIR}. On windows, commands
+ * starting with {@code bash} or {@code sh} and scripts are run with Git for Windows (see {@link WindowsShell}).
  */
 public class ScriptTestRunner {
 
     public static final String SKILL_DIR = "SKILL_DIR";
 
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(60);
+
+    private final WindowsShell shell = WindowsShell.current();
 
     /**
      * @param stagedSkill the staged skill directory, see {@link SkillStager}
@@ -44,7 +48,7 @@ public class ScriptTestRunner {
         return new TestSuite(suiteName, cases);
     }
 
-    private static TestCase run(Path directory, ScriptTests.ScriptTest test) throws SkillTestException {
+    private TestCase run(Path directory, ScriptTests.ScriptTest test) throws SkillTestException {
         String name = test.name() == null ? String.join(" ", test.command()) : test.name();
         if (test.command().isEmpty()) {
             return TestCase.failed(name, Duration.ZERO, "no command configured", null);
@@ -60,16 +64,20 @@ public class ScriptTestRunner {
         if (command.get(0).contains("/") && !Path.of(command.get(0)).isAbsolute()) {
             command.set(0, directory.resolve(command.get(0)).toString());
         }
+        Optional<List<String>> windowsCommand = shell.command(command);
         Path stdout = null;
         Path stderr = null;
         long start = System.nanoTime();
         try {
             stdout = Files.createTempFile("skill-test-", ".out");
             stderr = Files.createTempFile("skill-test-", ".err");
-            ProcessBuilder builder = new ProcessBuilder(command)
+            ProcessBuilder builder = new ProcessBuilder(windowsCommand.orElse(command))
                     .directory(directory.toFile())
                     .redirectOutput(stdout.toFile())
                     .redirectError(stderr.toFile());
+            if (windowsCommand.isPresent()) {
+                WindowsShell.configure(builder.environment());
+            }
             builder.environment().putAll(test.env());
             builder.environment().put(SKILL_DIR, directory.toString());
             builder.environment().put("PWD", directory.toString());
