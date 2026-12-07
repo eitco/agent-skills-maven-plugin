@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A skill read from a skill jar and verified against its manifest.
@@ -24,9 +25,11 @@ import java.util.Map;
  * @param directory          the extracted files of the skill
  * @param manifestDescriptor the descriptor of the manifest stored in the jar
  * @param manifest           the parsed manifest
+ * @param executables        the paths of the executable files relative to the directory - from the jar entries, the
+ *                           file system may not know them
  */
-public record SkillJar(Path directory, OciDescriptor manifestDescriptor, OciImageManifest manifest)
-        implements SkillImage {
+public record SkillJar(Path directory, OciDescriptor manifestDescriptor, OciImageManifest manifest,
+                       Set<String> executables) implements SkillImage {
 
     public static final String METADATA_DIRECTORY = "META-INF/agent-skills/";
     /**
@@ -37,10 +40,15 @@ public record SkillJar(Path directory, OciDescriptor manifestDescriptor, OciImag
     public static final String MANIFEST_FILE = "manifest.json";
     public static final String CONFIG_FILE = "config.json";
 
+    public SkillJar {
+        executables = Set.copyOf(executables);
+    }
+
     @Override
-    public void extract(Path target) throws SkillBuildException {
+    public Set<String> extract(Path target) throws SkillBuildException {
         try {
             FileTrees.copyRecursively(directory, target);
+            return executables;
         } catch (IOException e) {
             throw new SkillBuildException("copying " + directory + " to " + target + " failed: " + e, e);
         }

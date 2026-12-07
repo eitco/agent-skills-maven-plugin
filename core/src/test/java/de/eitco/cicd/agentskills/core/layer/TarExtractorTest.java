@@ -12,11 +12,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -34,23 +35,28 @@ class TarExtractorTest {
     void extractsWhatTheLayerBuilderWrites() throws Exception {
         Path source = tempDirectory.resolve("source");
         TestSkills.write(source, "SKILL.md", "skill");
-        Path script = TestSkills.write(source, "scripts/run.sh", "#!/bin/sh");
-        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
+        TestSkills.write(source, "scripts/run.sh", "#!/bin/sh");
         String longPath = "references/" + "very-long-directory-name/".repeat(8) + "guide-mit-ümlaut.md";
         TestSkills.write(source, longPath, "guide");
         Path layer = tempDirectory.resolve("layer.tar.gz");
-        new TarLayerBuilder().build(new SkillFileCollector(new FileSelection(null, List.of(), null)).collect(source),
-                TIMESTAMP, layer);
+        new TarLayerBuilder().build(new SkillFileCollector(new FileSelection(null, List.of(), List.of("scripts/**")))
+                .collect(source), TIMESTAMP, layer);
 
         Path target = tempDirectory.resolve("target");
+        Set<String> executables;
         try (InputStream in = new GZIPInputStream(Files.newInputStream(layer))) {
-            new TarExtractor().extract(in, target);
+            executables = new TarExtractor().extract(in, target);
         }
+
+        assertThat(executables).containsExactly("scripts/run.sh");
 
         assertThat(target.resolve("SKILL.md")).hasContent("skill");
         assertThat(target.resolve("scripts/run.sh")).hasContent("#!/bin/sh");
-        assertThat(Files.isExecutable(target.resolve("scripts/run.sh"))).isTrue();
-        assertThat(Files.isExecutable(target.resolve("SKILL.md"))).isFalse();
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            // windows has no executable bit
+            assertThat(Files.isExecutable(target.resolve("scripts/run.sh"))).isTrue();
+            assertThat(Files.isExecutable(target.resolve("SKILL.md"))).isFalse();
+        }
         assertThat(target.resolve(longPath)).hasContent("guide");
     }
 

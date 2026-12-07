@@ -14,3 +14,25 @@ jobs:
           gpg-passphrase: ${{ secrets.ARTIFACT_SIGNING_GPG_PRIVATE_KEY_PASSWORD }}
           deploy-user: ${{ secrets.DEPLOY_USER_GITHUB_PACKAGES }}
           deploy-password: ${{ secrets.DEPLOY_TOKEN_GITHUB_PACKAGES }}
+
+  # build and test on further operating systems - deployment happens only in the 'build' job above
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # keep the line endings of the repository (LF), Windows runners default to core.autocrlf=true
+      - name: disable line ending conversion
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: set up jdk
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+      - name: execute maven verify
+        shell: bash
+        run: mvn --batch-mode verify -e

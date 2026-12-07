@@ -2,16 +2,18 @@ package de.eitco.cicd.agentskills.core.testing;
 
 import de.eitco.cicd.agentskills.core.TestSkills;
 import de.eitco.cicd.agentskills.core.files.FileSelection;
+import de.eitco.cicd.agentskills.core.files.FileTrees;
 import de.eitco.cicd.agentskills.core.report.TestCase;
 import de.eitco.cicd.agentskills.core.report.TestStatus;
 import de.eitco.cicd.agentskills.core.report.TestSuite;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,12 +43,19 @@ class StaticSkillChecksTest {
 
     private Path script(String path, String content, boolean executable) throws Exception {
         Path file = TestSkills.write(skill, path, content);
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(executable ? "rwxr-xr-x" : "rw-r--r--"));
+        FileTrees.setExecutable(file, executable);
         return file;
     }
 
     private List<Finding> check() throws Exception {
         return check(FileSelection.defaults());
+    }
+
+    /**
+     * Checks with the scripts declared executable by pattern - windows file systems have no executable bit.
+     */
+    private List<Finding> checkWithExecutableScripts() throws Exception {
+        return check(new FileSelection(null, null, List.of("scripts/**")));
     }
 
     private List<Finding> check(FileSelection selection) throws Exception {
@@ -65,7 +74,7 @@ class StaticSkillChecksTest {
         TestSkills.write(skill, "assets/diagram.png", "png");
         script("scripts/run.sh", "#!/bin/sh\necho run\n", true);
 
-        assertThat(check()).isEmpty();
+        assertThat(checkWithExecutableScripts()).isEmpty();
     }
 
     @Test
@@ -165,6 +174,7 @@ class StaticSkillChecksTest {
     }
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "windows has no executable bit")
     void reportsExecutableTextScriptsWithoutShebang() throws Exception {
         skillMd("Run `scripts/run.sh`.\n");
         script("scripts/run.sh", "echo run\n", true);
@@ -174,12 +184,13 @@ class StaticSkillChecksTest {
     }
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "windows has no executable bit")
     void acceptsExecutableBinariesWithoutShebang() throws Exception {
         skillMd("Run `scripts/tool`.\n");
         Path binary = skill.resolve("scripts/tool");
         Files.createDirectories(binary.getParent());
         Files.write(binary, new byte[]{0x7f, 'E', 'L', 'F', 0, 1, 2});
-        Files.setPosixFilePermissions(binary, PosixFilePermissions.fromString("rwxr-xr-x"));
+        FileTrees.setExecutable(binary, true);
 
         assertThat(check()).isEmpty();
     }
@@ -190,7 +201,7 @@ class StaticSkillChecksTest {
         TestSkills.write(skill, "references/unused.md", "unused");
         script("scripts/run.sh", "#!/bin/sh\n", true);
 
-        assertThat(check()).containsExactly(
+        assertThat(checkWithExecutableScripts()).containsExactly(
                 Finding.warning("orphans", "references/unused.md is not referenced by any markdown file"),
                 Finding.warning("orphans", "scripts/run.sh is not referenced by any markdown file"));
     }

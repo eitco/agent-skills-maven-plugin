@@ -3,6 +3,7 @@ package de.eitco.cicd.agentskills.core.files;
 import de.eitco.cicd.agentskills.core.SkillBuildException;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -10,12 +11,17 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 
 /**
  * Helpers for whole directory trees. Symbolic links are never followed.
  */
 public final class FileTrees {
+
+    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
+            .startsWith("windows");
 
     private FileTrees() {
     }
@@ -31,7 +37,18 @@ public final class FileTrees {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                Files.delete(file);
+                try {
+                    Files.delete(file);
+                } catch (AccessDeniedException e) {
+                    // windows does not delete read only files, e.g. the objects of a git repository
+                    DosFileAttributeView dos = Files.getFileAttributeView(file, DosFileAttributeView.class,
+                            LinkOption.NOFOLLOW_LINKS);
+                    if (dos == null || !dos.readAttributes().isReadOnly()) {
+                        throw e;
+                    }
+                    dos.setReadOnly(false);
+                    Files.delete(file);
+                }
                 return FileVisitResult.CONTINUE;
             }
 
@@ -87,13 +104,17 @@ public final class FileTrees {
     }
 
     /**
-     * Sets the permissions to {@code rwxr-xr-x} or {@code rw-r--r--}. Does nothing on file systems without posix
-     * permissions.
+     * Sets the permissions to {@code rwxr-xr-x} or {@code rw-r--r--}. On file systems without posix permissions only
+     * the executable bit is changed. Does nothing on windows.
      */
     public static void setExecutable(Path file, boolean executable) throws IOException {
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(executable ? "rwxr-xr-x" : "rw-r--r--"));
         } catch (UnsupportedOperationException e) {
+            if (WINDOWS) {
+                // windows has no executable bit: File.setExecutable(false) always fails there
+                return;
+            }
             if (!file.toFile().setExecutable(executable)) {
                 throw new IOException("cannot change the permissions of " + file);
             }

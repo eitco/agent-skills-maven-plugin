@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +49,7 @@ final class FakeOciRegistry implements AutoCloseable {
     }
 
     private final HttpServer server;
+    private final ExecutorService executor = Executors.newCachedThreadPool();
     private final Map<String, byte[]> blobs = new ConcurrentHashMap<>();
     private final Map<String, StoredManifest> manifests = new ConcurrentHashMap<>();
     private final Map<String, InjectedError> errors = new ConcurrentHashMap<>();
@@ -58,6 +61,9 @@ final class FakeOciRegistry implements AutoCloseable {
     private FakeOciRegistry(HttpServer server) {
         this.server = server;
         server.createContext("/", this::handle);
+        // clients like skillctl fetch blobs in parallel - the default executor answers one connection at a time,
+        // which hangs them on windows
+        server.setExecutor(executor);
         server.start();
     }
 
@@ -134,6 +140,7 @@ final class FakeOciRegistry implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        executor.shutdownNow();
     }
 
     private void handle(HttpExchange exchange) throws IOException {

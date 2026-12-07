@@ -13,11 +13,15 @@ import org.eclipse.jgit.api.AddCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.dircache.DirCache;
+import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.CredentialsProvider;
@@ -31,10 +35,12 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Publishes skills to a git repository using JGit - no git installation is needed. The branch is cloned shallowly,
@@ -176,11 +182,12 @@ public class JGitSkillRepositoryPublisher implements SkillRepositoryPublisher {
     }
 
     /**
-     * @return the paths of the skill directories relative to the work tree
+     * @return the paths of the skill directories relative to the work tree, each with the paths of its executable
+     * files relative to the skill directory
      */
-    private static List<String> replaceSkills(GitPublishRequest request, Path work)
+    private static Map<String, Set<String>> replaceSkills(GitPublishRequest request, Path work)
             throws SkillGitException, IOException {
-        List<String> paths = new ArrayList<>();
+        Map<String, Set<String>> paths = new LinkedHashMap<>();
         for (GitSkill skill : request.skills()) {
             String path = request.directory() == null || request.directory().isBlank() ? skill.name()
                     : request.directory().replaceAll("^/+|/+$", "") + "/" + skill.name();
@@ -193,31 +200,63 @@ public class JGitSkillRepositoryPublisher implements SkillRepositoryPublisher {
             }
             FileTrees.deleteRecursively(target);
             try {
-                skill.image().extract(target);
+                paths.put(path, skill.image().extract(target));
             } catch (SkillBuildException e) {
                 throw new SkillGitException("extracting the skill " + skill.name() + " failed: " + e.getMessage(), e);
             }
-            paths.add(path);
         }
         return paths;
     }
 
     /**
-     * Stages new, changed and deleted files of the given paths.
+     * Stages new, changed and deleted files of the given skill directories - with the file modes of the images.
      *
+     * @param skills the skill directories, each with the paths of its executable files relative to it
      * @return whether anything changed
      */
-    private static boolean stage(Git git, Collection<String> paths) throws GitAPIException {
+    private static boolean stage(Git git, Map<String, Set<String>> skills) throws GitAPIException, IOException {
         AddCommand add = git.add();
         AddCommand update = git.add().setUpdate(true);
-        for (String path : paths) {
+        for (String path : skills.keySet()) {
             add.addFilepattern(path);
             update.addFilepattern(path);
         }
         add.call();
         update.call();
+        applyFileModes(git.getRepository(), skills);
         Status status = git.status().call();
         return !status.getAdded().isEmpty() || !status.getChanged().isEmpty() || !status.getRemoved().isEmpty();
+    }
+
+    /**
+     * Sets the mode of every file in the skill directories in the index. Git takes the mode from the file system,
+     * which has no executable bit on windows.
+     */
+    private static void applyFileModes(Repository repository, Map<String, Set<String>> skills) throws IOException {
+        DirCache index = repository.lockDirCache();
+        try {
+            for (int i = 0; i < index.getEntryCount(); i++) {
+                DirCacheEntry entry = index.getEntry(i);
+                FileMode mode = entry.getFileMode();
+                if (mode != FileMode.REGULAR_FILE && mode != FileMode.EXECUTABLE_FILE) {
+                    continue;
+                }
+                String path = entry.getPathString();
+                for (Map.Entry<String, Set<String>> skill : skills.entrySet()) {
+                    String prefix = skill.getKey() + "/";
+                    if (path.startsWith(prefix)) {
+                        entry.setFileMode(skill.getValue().contains(path.substring(prefix.length()))
+                                ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE);
+                    }
+                }
+            }
+            index.write();
+            if (!index.commit()) {
+                throw new IOException("writing the index of " + repository.getWorkTree() + " failed");
+            }
+        } finally {
+            index.unlock();
+        }
     }
 
     /**

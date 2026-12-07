@@ -13,9 +13,11 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +36,10 @@ public class SkillInstaller {
 
     static final List<String> GITIGNORE = List.of("# installed by agent-skills-maven-plugin - not checked in", "*");
 
-    private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+    private static final int MOVE_ATTEMPTS = 10;
+    private static final Duration MOVE_RETRY_DELAY = Duration.ofMillis(50);
+
+    private static final JsonMapper JSON =JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     private final Path directory;
 
@@ -97,7 +102,7 @@ public class SkillInstaller {
             writeOrigin(staging.resolve(ORIGIN_FILE), origin);
             Files.write(staging.resolve(GITIGNORE_FILE), GITIGNORE);
             delete(target);
-            Files.move(staging, target);
+            move(staging, target);
         } catch (IOException e) {
             throw new SkillPullException("installing " + origin.id() + " into " + target + " failed: " + e, e);
         } catch (SkillBuildException e) {
@@ -144,6 +149,30 @@ public class SkillInstaller {
                     origin.status().value(), origin.digest().toString(), origin.source()));
         } catch (JacksonException e) {
             throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Renames the directory, retrying for a short time if access is denied. On windows virus scanners and indexers
+     * briefly keep handles on freshly written files, and a just deleted directory may still be pending deletion -
+     * renaming fails with an {@link AccessDeniedException} meanwhile.
+     */
+    private static void move(Path source, Path target) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Files.move(source, target);
+                return;
+            } catch (AccessDeniedException e) {
+                if (attempt == MOVE_ATTEMPTS) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(MOVE_RETRY_DELAY.toMillis() * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
         }
     }
 
