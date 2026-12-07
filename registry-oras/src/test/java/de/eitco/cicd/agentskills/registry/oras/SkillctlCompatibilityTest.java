@@ -40,11 +40,11 @@ class SkillctlCompatibilityTest {
     private static final String STORE_PASSWORD = "changeit";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     /**
-     * go ignores {@code SSL_CERT_FILE} on windows and only trusts the certificate store of the system - so the
-     * certificate of the test registry is not verified there
+     * go ignores {@code SSL_CERT_FILE} on windows and macOS and only trusts the certificate store of the system - so
+     * the certificate of the test registry is only verified on linux
      */
-    private static final boolean VERIFY_TLS = !System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
-            .startsWith("windows");
+    private static final boolean VERIFY_TLS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
+            .startsWith("linux");
 
     @TempDir
     Path directory;
