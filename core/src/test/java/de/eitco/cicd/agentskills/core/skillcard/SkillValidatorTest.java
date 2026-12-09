@@ -97,7 +97,8 @@ class SkillValidatorTest {
     @ValueSource(strings = {"Nexus-Test", "-test", "test-", "te_st", "te.st", "te st",
             "abcdefghij-abcdefghij-abcdefghij-abcdefghij-abcdefghij-abcdefghi"})
     void rejectsInvalidNamesAndNamespaces(String invalid) throws Exception {
-        Path directory = Files.createDirectory(tempDirectory.resolve(invalid));
+        // a separate parent - on case insensitive file systems (windows, macos) Nexus-Test is the existing nexus-test
+        Path directory = Files.createDirectories(tempDirectory.resolve("invalid").resolve(invalid));
         TestSkills.createDefaultSkill(directory);
 
         assertThat(validationErrorFor(skill(invalid, invalid, "0.0.1", "d"), directory).problems())

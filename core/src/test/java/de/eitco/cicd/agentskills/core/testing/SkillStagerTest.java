@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,7 +33,10 @@ class SkillStagerTest {
         assertThat(Files.readString(staged.resolve("SKILL.md"))).isEqualTo(TestSkills.DEFAULT_SKILL_MD);
         assertThat(staged.resolve("scripts/run.sh")).exists();
         assertThat(Files.isExecutable(staged.resolve("scripts/tool.py"))).isTrue();
-        assertThat(Files.isExecutable(staged.resolve("SKILL.md"))).isFalse();
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
+            // windows reports every file as executable
+            assertThat(Files.isExecutable(staged.resolve("SKILL.md"))).isFalse();
+        }
         assertThat(staged.resolve("notes")).doesNotExist();
         assertThat(staged.resolve("stale.txt")).doesNotExist();
     }

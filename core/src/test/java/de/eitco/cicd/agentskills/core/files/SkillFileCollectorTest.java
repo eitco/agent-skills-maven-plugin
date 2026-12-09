@@ -4,6 +4,8 @@ import de.eitco.cicd.agentskills.core.SkillValidationException;
 import de.eitco.cicd.agentskills.core.TestSkills;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
@@ -101,6 +103,7 @@ class SkillFileCollectorTest {
     }
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "windows has no executable bit")
     void marksFilesWithExecutableBitAsExecutable() throws Exception {
         Files.setPosixFilePermissions(skillDirectory.resolve("assets/logo.txt"),
                 PosixFilePermissions.fromString("rwxr-xr-x"));

@@ -3,6 +3,7 @@ package de.eitco.cicd.agentskills.core.layer;
 import de.eitco.cicd.agentskills.core.SkillBuildException;
 import de.eitco.cicd.agentskills.core.files.FileTrees;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -11,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Extracts an uncompressed tar stream - e.g. a skill layer - into a directory. Only regular files and directories
@@ -33,16 +36,18 @@ public class TarExtractor {
     /**
      * @param tar    the uncompressed tar stream - not closed
      * @param target the directory to extract into - created if missing
+     * @return the paths of the executable files relative to the target, separated by {@code /}
      */
-    public void extract(InputStream tar, Path target) throws SkillBuildException {
+    public Set<String> extract(InputStream tar, Path target) throws SkillBuildException {
         Path root = target.toAbsolutePath().normalize();
+        Set<String> executables = new TreeSet<>();
         try {
             Files.createDirectories(root);
             String pendingPath = null;
             byte[] header = new byte[BLOCK_SIZE];
             while (readBlock(tar, header)) {
                 if (isZero(header)) {
-                    return;
+                    return executables;
                 }
                 byte type = header[156];
                 long size = octal(header, 124, 12);
@@ -53,12 +58,19 @@ public class TarExtractor {
                     case TYPE_GNU_LONG_NAME -> pendingPath = cString(readContent(tar, size), 0, (int) size);
                     case TYPE_PAX_GLOBAL_HEADER -> readContent(tar, size);
                     case TYPE_DIRECTORY -> Files.createDirectories(FileTrees.resolveEntry(root, path));
-                    case TYPE_FILE, TYPE_FILE_OLD -> writeFile(tar, FileTrees.resolveEntry(root, path), size,
-                            (octal(header, 100, 8) & 0111) != 0);
+                    case TYPE_FILE, TYPE_FILE_OLD -> {
+                        Path file = FileTrees.resolveEntry(root, path);
+                        boolean executable = (octal(header, 100, 8) & 0111) != 0;
+                        writeFile(tar, file, size, executable);
+                        if (executable) {
+                            executables.add(root.relativize(file).toString().replace(File.separatorChar, '/'));
+                        }
+                    }
                     default -> throw new SkillBuildException("tar entry " + path + " has the unsupported type '"
                             + (char) type + "' - only regular files and directories are supported");
                 }
             }
+            return executables;
         } catch (IOException e) {
             throw new SkillBuildException("extracting into " + target + " failed: " + e, e);
         }

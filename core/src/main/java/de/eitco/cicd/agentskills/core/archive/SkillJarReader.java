@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Reads and verifies a jar written by {@link SkillJarWriter} containing a single skill.
@@ -85,12 +86,13 @@ public class SkillJarReader {
         byte[] manifestBytes = metadata(metadata, name, SkillJar.MANIFEST_FILE, jar);
         OciDescriptor manifestDescriptor = descriptor(MediaTypes.IMAGE_MANIFEST, manifestBytes);
         OciImageManifest manifest = OciJson.deserialize(manifestBytes, OciImageManifest.class);
-        verify(manifest, name, location, metadata(metadata, name, SkillJar.CONFIG_FILE, jar),
-                files.stream().filter(file -> file.path().startsWith(name + "/"))
-                        .map(file -> new SkillFile(file.path().substring(name.length() + 1), file.source(),
-                                file.directory(), file.executable()))
-                        .toList(), root);
-        return new SkillJar(root.resolve(name), manifestDescriptor, manifest);
+        List<SkillFile> skillFiles = files.stream().filter(file -> file.path().startsWith(name + "/"))
+                .map(file -> new SkillFile(file.path().substring(name.length() + 1), file.source(),
+                        file.directory(), file.executable()))
+                .toList();
+        verify(manifest, name, location, metadata(metadata, name, SkillJar.CONFIG_FILE, jar), skillFiles, root);
+        return new SkillJar(root.resolve(name), manifestDescriptor, manifest, skillFiles.stream()
+                .filter(SkillFile::executable).map(SkillFile::path).collect(Collectors.toSet()));
     }
 
     /**

@@ -8,11 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -60,14 +62,19 @@ class SkillJarReaderTest {
     }
 
     /**
-     * @return the content of every file by path - suffixed with {@code (x)} if executable
+     * Windows has no executable bit - {@link Files#isExecutable} is true for every file there.
+     */
+    private static final boolean POSIX = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+
+    /**
+     * @return the content of every file by path - suffixed with {@code (x)} if executable (only on posix file systems)
      */
     private static Map<String, String> tree(Path directory) throws IOException {
         Map<String, String> tree = new TreeMap<>();
         try (Stream<Path> paths = Files.walk(directory)) {
             for (Path path : paths.filter(Files::isRegularFile).toList()) {
-                tree.put(directory.relativize(path).toString(),
-                        Files.readString(path) + (Files.isExecutable(path) ? " (x)" : ""));
+                tree.put(directory.relativize(path).toString().replace('\\', '/'),
+                        Files.readString(path) + (POSIX && Files.isExecutable(path) ? " (x)" : ""));
             }
         }
         return tree;
@@ -88,12 +95,13 @@ class SkillJarReaderTest {
         OciImageLayout image = image("nexus-test");
         Path fromLayer = tempDirectory.resolve("from-layer");
         Path fromJar = tempDirectory.resolve("from-jar");
-        image.extract(fromLayer);
+        Set<String> layerExecutables = image.extract(fromLayer);
 
-        read(jar(image)).extract(fromJar);
+        assertThat(read(jar(image)).extract(fromJar)).containsExactly("scripts/run.sh")
+                .isEqualTo(layerExecutables);
 
         assertThat(tree(fromJar))
-                .containsEntry("scripts/run.sh", "#!/bin/sh\n (x)")
+                .containsEntry("scripts/run.sh", "#!/bin/sh\n" + (POSIX ? " (x)" : ""))
                 .containsEntry("references/guide.md", "guide")
                 .containsKeys("SKILL.md", "skill.yaml")
                 .isEqualTo(tree(fromLayer));

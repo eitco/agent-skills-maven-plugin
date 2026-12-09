@@ -11,6 +11,8 @@ import de.eitco.cicd.agentskills.core.oci.SkillStatus;
 import de.eitco.cicd.agentskills.core.skillcard.SkillCardSettings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
@@ -339,6 +341,7 @@ class SkillImageBuilderTest {
     }
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "windows has no executable bit")
     void preservesExecutableModeOfGoldenMasterScript() throws Exception {
         SkillBuildResult result = builder.build(request(GoldenMaster.SOURCE, outputDirectory, GoldenMaster.CREATED,
                 SkillStatus.DRAFT));

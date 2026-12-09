@@ -1,6 +1,7 @@
 package de.eitco.cicd.agentskills.core.testing;
 
 import de.eitco.cicd.agentskills.core.TestSkills;
+import de.eitco.cicd.agentskills.core.files.FileTrees;
 import de.eitco.cicd.agentskills.core.report.TestCase;
 import de.eitco.cicd.agentskills.core.report.TestStatus;
 import de.eitco.cicd.agentskills.core.report.TestSuite;
@@ -10,9 +11,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,9 +32,10 @@ class ScriptTestRunnerTest {
                 read -r suffix || true
                 echo "${GREETING:-Hello}, $1$suffix"
                 echo "skill dir $SKILL_DIR"
-                echo "cwd $(pwd)"
+                # compared in the shell - git for windows prints paths like /c/... or /tmp/...
+                if [ "$(pwd -P)" = "$(cd "$SKILL_DIR" && pwd -P)" ]; then echo "cwd is the skill dir"; fi
                 """);
-        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
+        FileTrees.setExecutable(script, true);
     }
 
     private static ScriptTests.ScriptTest test(List<String> command, String stdin, Map<String, String> env,
@@ -53,7 +55,8 @@ class ScriptTestRunnerTest {
     void passesIfAllExpectationsHold() throws Exception {
         TestCase result = run(test(List.of("scripts/hello.sh", "world"), "!\n", Map.of("GREETING", "Ahoy"), null,
                 null, new OutputExpectation(List.of("Ahoy"), List.of("^Ahoy, world!$",
-                        "^skill dir " + skill.toRealPath() + "$", "^cwd " + skill.toRealPath() + "$"), null, null),
+                        "^skill dir " + Pattern.quote(skill.toRealPath().toString()) + "$",
+                        "^cwd is the skill dir$"), null, null),
                 new OutputExpectation(null, null, null, true)));
 
         assertThat(result.status()).as(result.message()).isEqualTo(TestStatus.PASSED);
