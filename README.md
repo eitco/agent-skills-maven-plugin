@@ -613,6 +613,7 @@ mvn agent-skills:pull -Dskill.image=registry.example.com/skills/acme/nexus-test:
 | `namespace`       | `skill.namespace`       | - (required)                            | namespace of all skills - a DNS label                                 |
 | `version`         | `skill.version`         | `${project.version}`                    | version of all skills, determines the tag                             |
 | `generatedSkillsDirectory` | `skill.generatedSkillsDirectory` | `${project.build.directory}/generated-skills` | the generated `skill.yaml` and `SKILL.md` are written to `<dir>/<skill>/` |
+| `sourceRepository` | `skill.sourceRepository` | - (omitted)                            | URL of the source repository, written as `org.opencontainers.image.source`, omitted if empty |
 
 ### `agent-skills:push` (default phase `deploy`)
 
@@ -732,6 +733,7 @@ for new versions regardless of their update policy, like with `-U`.
 | `io.skillimage.wordcount`               | word count of `SKILL.md`, omitted if `0`         |
 | `org.opencontainers.image.created`      | build timestamp, UTC, second precision           |
 | `org.opencontainers.image.description`  | `description` of the `SKILL.md` frontmatter      |
+| `org.opencontainers.image.source`       | `sourceRepository` parameter, omitted if empty   |
 | `org.opencontainers.image.title`        | `name` of the `SKILL.md` frontmatter             |
 | `org.opencontainers.image.vendor`       | `namespace`                                      |
 | `org.opencontainers.image.version`      | `version`                                        |

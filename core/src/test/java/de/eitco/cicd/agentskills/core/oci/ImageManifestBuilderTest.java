@@ -90,4 +90,22 @@ class ImageManifestBuilderTest {
         assertThat(manifest.annotations()).doesNotContainKey(ImageManifestBuilder.ANNOTATION_REF_NAME);
         assertThat(manifest.layers()).hasSize(1).isEqualTo(List.of(LAYER));
     }
+
+    @Test
+    void addsSourceAnnotationIfGiven() {
+        OciImageManifest manifest = builder.build(CONFIG, LAYER, CARD, SkillStatus.DRAFT, 11, GoldenMaster.CREATED,
+                "https://github.com/eitco/agent-skills-maven-plugin");
+
+        assertThat(manifest.annotations()).contains(
+                entry("org.opencontainers.image.source", "https://github.com/eitco/agent-skills-maven-plugin"));
+    }
+
+    @Test
+    void omitsSourceAnnotationIfBlankOrMissing() {
+        OciImageManifest missing = builder.build(CONFIG, LAYER, CARD, SkillStatus.DRAFT, 11, GoldenMaster.CREATED);
+        OciImageManifest blank = builder.build(CONFIG, LAYER, CARD, SkillStatus.DRAFT, 11, GoldenMaster.CREATED, " ");
+
+        assertThat(missing.annotations()).doesNotContainKey(ImageManifestBuilder.ANNOTATION_SOURCE);
+        assertThat(blank.annotations()).doesNotContainKey(ImageManifestBuilder.ANNOTATION_SOURCE);
+    }
 }

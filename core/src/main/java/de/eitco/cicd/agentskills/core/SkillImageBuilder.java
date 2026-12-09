@@ -104,7 +104,7 @@ public class SkillImageBuilder {
         writer.writeBlob(config.bytes(), config.descriptor().digest());
 
         OciImageManifest manifest = imageManifestBuilder.build(config.descriptor(), layer.descriptor(), skillCard,
-                status, wordCount, request.timestamp());
+                status, wordCount, request.timestamp(), request.sourceRepository());
         SerializedBlob manifestBlob = OciJson.serializeBlob(manifest, MediaTypes.IMAGE_MANIFEST);
         writer.writeBlob(manifestBlob.bytes(), manifestBlob.descriptor().digest());
         writer.writeIndex(manifestBlob.descriptor(), tag);

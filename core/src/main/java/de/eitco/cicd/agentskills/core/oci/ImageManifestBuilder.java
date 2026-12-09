@@ -16,6 +16,7 @@ public class ImageManifestBuilder {
     public static final String ANNOTATION_WORD_COUNT = "io.skillimage.wordcount";
     public static final String ANNOTATION_CREATED = "org.opencontainers.image.created";
     public static final String ANNOTATION_DESCRIPTION = "org.opencontainers.image.description";
+    public static final String ANNOTATION_SOURCE = "org.opencontainers.image.source";
     public static final String ANNOTATION_TITLE = "org.opencontainers.image.title";
     public static final String ANNOTATION_VENDOR = "org.opencontainers.image.vendor";
     public static final String ANNOTATION_VERSION = "org.opencontainers.image.version";
@@ -31,6 +32,15 @@ public class ImageManifestBuilder {
      */
     public OciImageManifest build(OciDescriptor config, OciDescriptor layer, SkillCard skillCard, SkillStatus status,
                                   int wordCount, Instant created) {
+        return build(config, layer, skillCard, status, wordCount, created, null);
+    }
+
+    /**
+     * @param sourceRepository the URL of the source repository - written as {@code org.opencontainers.image.source}, omitted if
+     *               {@code null} or blank
+     */
+    public OciImageManifest build(OciDescriptor config, OciDescriptor layer, SkillCard skillCard, SkillStatus status,
+                                  int wordCount, Instant created, String sourceRepository) {
         Map<String, String> annotations = new HashMap<>();
         annotations.put(SkillStatus.ANNOTATION, status.value());
         if (wordCount > 0) {
@@ -42,6 +52,9 @@ public class ImageManifestBuilder {
         annotations.put(ANNOTATION_TITLE, skillCard.metadata().name());
         annotations.put(ANNOTATION_VENDOR, skillCard.metadata().namespace());
         annotations.put(ANNOTATION_VERSION, skillCard.metadata().version());
+        if (sourceRepository != null && !sourceRepository.isBlank()) {
+            annotations.put(ANNOTATION_SOURCE, sourceRepository);
+        }
         return new OciImageManifest(2, MediaTypes.IMAGE_MANIFEST, config, List.of(layer), Map.copyOf(annotations));
     }
 }

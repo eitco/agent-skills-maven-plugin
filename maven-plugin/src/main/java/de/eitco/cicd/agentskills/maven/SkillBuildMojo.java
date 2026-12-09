@@ -45,6 +45,15 @@ public class SkillBuildMojo extends AbstractSkillContentMojo {
     @Parameter(defaultValue = "${session.request.startTime}", readonly = true, required = true)
     private Date buildStartTime;
 
+    /**
+     * The URL of the source repository of the skills - written as {@code org.opencontainers.image.source} to the
+     * manifest. GHCR uses it to link the package to the source repository. Not set by default - the value of
+     * {@code project.scm.url} is not usable here because Maven appends the artifactId of child modules to it. Left out
+     * if not set.
+     */
+    @Parameter(property = "skill.sourceRepository")
+    private String sourceRepository;
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         Instant timestamp = buildStartTime.toInstant();
@@ -53,7 +62,7 @@ public class SkillBuildMojo extends AbstractSkillContentMojo {
         List<Path> skills = skills();
         for (Path skill : skills) {
             build(new SkillBuildRequest(skill, outputDirectory(skill), selection, null, timestamp, settings,
-                    generatedDirectory(skill)));
+                    generatedDirectory(skill), sourceRepository));
         }
         getLog().info("Built " + skills.size() + " skill image" + (skills.size() == 1 ? "" : "s"));
     }

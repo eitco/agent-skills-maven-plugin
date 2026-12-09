@@ -349,4 +349,15 @@ class SkillImageBuilderTest {
                 .extracting(TarEntries.Entry::mode)
                 .isEqualTo(0755);
     }
+
+    @Test
+    void addsSourceAnnotationToImageIfGiven() throws Exception {
+        builder.build(new SkillBuildRequest(skillDirectory, outputDirectory, FileSelection.defaults(),
+                SkillStatus.DRAFT, TIMESTAMP, TestSkills.DEFAULT_SETTINGS, generatedDirectory(),
+                "https://github.com/eitco/agent-skills-maven-plugin"));
+
+        OciImageLayout layout = new OciLayoutReader().read(outputDirectory);
+        assertThat(layout.manifest().annotations()).contains(
+                entry("org.opencontainers.image.source", "https://github.com/eitco/agent-skills-maven-plugin"));
+    }
 }

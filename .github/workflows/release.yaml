@@ -18,3 +18,21 @@ jobs:
           gpg-passphrase: ${{ secrets.ARTIFACT_SIGNING_GPG_PRIVATE_KEY_PASSWORD }}
           deploy-user: ${{ secrets.OSSRH_JIRA_USERNAME }}
           deploy-password: ${{ secrets.OSSRH_JIRA_PASSWORD }}
+      - uses: actions/checkout@v4
+      # Fails the release if a skill package is not anonymously pullable. GHCR cannot change package visibility via API
+      # or manifest, so a new package must be set to Public once at https://github.com/orgs/eitco/packages.
+      - name: verify skill packages are public
+        run: |
+          status=0
+          for dir in skills/src/main/skills/*/; do
+            skill=$(basename "$dir")
+            repository="eitco/cicd/skills/${skill}"
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repository}:pull" | jq -r .token)
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+              "https://ghcr.io/v2/${repository}/tags/list")
+            if [ "$code" != "200" ]; then
+              echo "::error::ghcr.io/${repository} is not anonymously pullable (HTTP ${code}). Set the package to Public at https://github.com/orgs/eitco/packages and re-run."
+              status=1
+            fi
+          done
+          exit $status

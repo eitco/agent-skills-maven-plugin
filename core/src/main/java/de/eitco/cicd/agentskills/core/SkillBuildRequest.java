@@ -20,10 +20,19 @@ import java.util.Objects;
  * @param skillCardSettings  the values of the generated {@code skill.yaml} that are not part of {@code SKILL.md}
  * @param generatedDirectory the directory the generated {@code skill.yaml} and {@code SKILL.md} are written to
  *                           before they are put into the layer
+ * @param sourceRepository   the URL of the source repository, written as {@code org.opencontainers.image.source} -
+ *                           omitted if {@code null} or blank
  */
 public record SkillBuildRequest(Path skillDirectory, Path outputDirectory, FileSelection fileSelection,
                                 SkillStatus status, Instant timestamp, SkillCardSettings skillCardSettings,
-                                Path generatedDirectory) {
+                                Path generatedDirectory, String sourceRepository) {
+
+    public SkillBuildRequest(Path skillDirectory, Path outputDirectory, FileSelection fileSelection,
+                             SkillStatus status, Instant timestamp, SkillCardSettings skillCardSettings,
+                             Path generatedDirectory) {
+        this(skillDirectory, outputDirectory, fileSelection, status, timestamp, skillCardSettings, generatedDirectory,
+                null);
+    }
 
     public SkillBuildRequest {
         Objects.requireNonNull(skillDirectory, "skillDirectory");
